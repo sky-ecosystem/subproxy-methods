@@ -14,7 +14,7 @@ forge test       # run tests (runs against ethereum mainnet fork, requires `ETH_
 forge fmt        # format
 ```
 
-Clone with submodules (`forge-std`, and `endgame-toolkit` pinned at `a98f53d` which is the most recent audited commit):
+Clone with submodule (`forge-std`):
 
 ```shell
 git clone --recurse-submodules <repo-url>

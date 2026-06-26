@@ -16,8 +16,16 @@
 pragma solidity ^0.8.34;
 
 import {Test} from "forge-std/Test.sol";
-import {SubProxy} from "lib/endgame-toolkit/src/SubProxy.sol";
 import {SubProxyMethods} from "../src/SubProxyMethods.sol";
+
+interface ChainlogLike {
+    function getAddress(bytes32 _key) external view returns (address addr);
+}
+
+interface SubProxyLike {
+    function exec(address target, bytes memory args) external payable returns (bytes memory out);
+    function wards(address) external view returns (uint256);
+}
 
 interface UsdsLike {
     function balanceOf(address) external view returns (uint256);
@@ -25,21 +33,34 @@ interface UsdsLike {
 }
 
 contract SubProxyMethodsTest is Test {
-    /// @dev USDS on Ethereum mainnet.
-    UsdsLike internal constant usds = UsdsLike(0xdC035D45d973E3EC169d2276DDab16f1e407384F);
-    /// @dev Pinned mainnet block (post USDS launch) for deterministic forking.
+    /// @dev ChainLog on Ethereum mainnet.
+    ChainlogLike internal constant chainlog = ChainlogLike(0xdA0Ab1e0017DEbCd72Be8599041a2aa3bA7e740F);
+
+    /// @dev USDS token
+    UsdsLike internal usds;
+
+    /// @dev The deployed `Grove SubProxy` contract bytecode matches the `GROVE_SUBPROXY` deployed from the `endgame-toolkit` repo at `a98f53d` (audited commit).
+    SubProxyLike internal subProxy;
+
+    /// @dev The authed address for the `Grove SubProxy`.
+    address internal pauseProxy;
+
+    /// @dev Pinned mainnet block for deterministic forking.
     uint256 internal constant FORK_BLOCK = 25383500;
-
-    uint256 internal constant WAD = 10 ** 18;
-
-    SubProxy internal subProxy;
-    SubProxyMethods internal methods;
 
     address internal constant DESTINATION = address(0xDE57);
 
+    uint256 internal constant WAD = 10 ** 18;
+
+    SubProxyMethods internal methods;
+
     function setUp() public {
         vm.createSelectFork("mainnet", FORK_BLOCK);
-        subProxy = new SubProxy();
+
+        usds = UsdsLike(chainlog.getAddress("USDS"));
+        subProxy = SubProxyLike(chainlog.getAddress("GROVE_SUBPROXY"));
+        pauseProxy = chainlog.getAddress("MCD_PAUSE_PROXY");
+
         methods = new SubProxyMethods();
     }
 
@@ -53,6 +74,7 @@ contract SubProxyMethodsTest is Test {
         deal(address(usds), address(subProxy), amount);
         assertEq(usds.balanceOf(address(methods)), 0, "methods contract must hold no funds");
 
+        vm.prank(pauseProxy);
         subProxy.exec(address(methods), _transferCalldata(address(usds), DESTINATION, amount));
 
         assertEq(usds.balanceOf(address(subProxy)), 0, "SubProxy balance not debited");
@@ -62,6 +84,7 @@ contract SubProxyMethodsTest is Test {
     function testTransferPartialBalance() public {
         deal(address(usds), address(subProxy), 1_000 * WAD);
 
+        vm.prank(pauseProxy);
         subProxy.exec(address(methods), _transferCalldata(address(usds), DESTINATION, 400 * WAD));
 
         assertEq(usds.balanceOf(address(subProxy)), 600 * WAD, "remainder wrong");
@@ -71,6 +94,7 @@ contract SubProxyMethodsTest is Test {
     function testRevertWhenSubProxyBalanceInsufficient() public {
         deal(address(usds), address(subProxy), 1 * WAD);
 
+        vm.prank(pauseProxy);
         vm.expectRevert("SubProxy/delegatecall-error");
         subProxy.exec(address(methods), _transferCalldata(address(usds), DESTINATION, 2 * WAD));
     }
@@ -85,11 +109,12 @@ contract SubProxyMethodsTest is Test {
 
     function testExecDoesNotCorruptSubProxyStorage() public {
         deal(address(usds), address(subProxy), 1 * WAD);
-        assertEq(subProxy.wards(address(this)), 1, "precondition: deployer is ward");
+        assertEq(subProxy.wards(pauseProxy), 1, "pauseProxy is ward");
 
+        vm.prank(pauseProxy);
         subProxy.exec(address(methods), _transferCalldata(address(usds), DESTINATION, 1 * WAD));
 
-        assertEq(subProxy.wards(address(this)), 1, "ward bit clobbered");
+        assertEq(subProxy.wards(pauseProxy), 1, "ward bit clobbered");
         assertEq(subProxy.wards(address(methods)), 0, "unexpected ward granted");
     }
 
@@ -98,6 +123,7 @@ contract SubProxyMethodsTest is Test {
         vm.assume(usds.balanceOf(to) == 0);
 
         deal(address(usds), address(subProxy), amount);
+        vm.prank(pauseProxy);
         subProxy.exec(address(methods), _transferCalldata(address(usds), to, amount));
 
         assertEq(usds.balanceOf(to), amount, "fuzz: destination not credited");
