@@ -10,7 +10,7 @@ Stateless methods to be `delegatecall`ed from a Sky [`SubProxy`](https://github.
 
 ```shell
 forge build      # compile (solc 0.8.16, optimizer off, evm cancun)
-forge test       # run tests (runs against ethereum mainnet fork, requires `ETH_RPC_URL` to be set)
+forge test       # run tests against ethereum mainnet fork, requires `ETH_RPC_URL` to be set
 forge fmt        # format
 ```
 
