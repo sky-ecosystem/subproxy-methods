@@ -16,6 +16,7 @@
 pragma solidity ^0.8.34;
 
 import {Test} from "forge-std/Test.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SubProxyMethods} from "../src/SubProxyMethods.sol";
 
 interface ChainlogLike {
@@ -27,17 +28,12 @@ interface SubProxyLike {
     function wards(address) external view returns (uint256);
 }
 
-interface UsdsLike {
-    function balanceOf(address) external view returns (uint256);
-    function transfer(address, uint256) external returns (bool);
-}
-
 contract SubProxyMethodsTest is Test {
     /// @dev ChainLog on Ethereum mainnet.
     ChainlogLike internal constant chainlog = ChainlogLike(0xdA0Ab1e0017DEbCd72Be8599041a2aa3bA7e740F);
 
     /// @dev USDS token
-    UsdsLike internal usds;
+    IERC20 internal usds;
 
     /// @dev The deployed `Grove SubProxy` contract bytecode matches the `GROVE_SUBPROXY` deployed from the `endgame-toolkit` repo at `a98f53d` (audited commit).
     SubProxyLike internal subProxy;
@@ -57,7 +53,7 @@ contract SubProxyMethodsTest is Test {
     function setUp() public {
         vm.createSelectFork("mainnet", FORK_BLOCK);
 
-        usds = UsdsLike(chainlog.getAddress("USDS"));
+        usds = IERC20(chainlog.getAddress("USDS"));
         subProxy = SubProxyLike(chainlog.getAddress("GROVE_SUBPROXY"));
         pauseProxy = chainlog.getAddress("MCD_PAUSE_PROXY");
 
